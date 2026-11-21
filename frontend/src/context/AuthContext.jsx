@@ -60,10 +60,21 @@ export function AuthProvider({ children }) {
   }, [loadProfile]);
 
   const signUp = useCallback(async ({ email, password, fullName, role, extras = {} }) => {
+    // Supabase embeds `emailRedirectTo` as `redirect_to` on the confirmation
+    // link. Without it, Supabase falls back to the dashboard Site URL
+    // (defaults to http://localhost:3000, which doesn't match Vite's 5173),
+    // and the final hop of the verify flow lands on a dead port.
+    // Anchoring to window.location.origin keeps this correct in dev, preview,
+    // and prod. The URL must also be listed under Supabase Auth → URL
+    // Configuration → Redirect URLs for Supabase to honor it.
+    const emailRedirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/auth` : undefined;
+
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: {
+        emailRedirectTo,
         data: {
           full_name: fullName,
           role, // 'student_player' | 'coach'

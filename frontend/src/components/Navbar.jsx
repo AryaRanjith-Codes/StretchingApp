@@ -111,8 +111,8 @@ export default function Navbar() {
                 Log in
               </Link>
               <ThemeToggle />
-              <Link to="/auth?mode=signup" className="btn-accent !py-2 !px-5">
-                Get started
+              <Link to="/auth?role=coach" className="btn-accent !py-2 !px-5">
+                Coach login
               </Link>
             </>
           )}
@@ -174,11 +174,11 @@ export default function Navbar() {
                   Log in
                 </Link>
                 <Link
-                  to="/auth?mode=signup"
+                  to="/auth?role=coach"
                   className="btn-accent w-full justify-center"
                   onClick={() => setMobileOpen(false)}
                 >
-                  Get started
+                  Coach login
                 </Link>
               </>
             )}

@@ -23,15 +23,20 @@ import { useAuth } from '../context/AuthContext.jsx';
 export default function AuthPage() {
   const [searchParams] = useSearchParams();
   const initialMode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  const initialRole = searchParams.get('role') === 'coach' ? 'coach' : 'student';
   const { session, loading } = useAuth();
 
   const [mode, setMode] = useState(initialMode);
-  const [role, setRole] = useState('student'); // 'student' | 'coach'
+  const [role, setRole] = useState(initialRole); // 'student' | 'coach'
 
   // Reflect route changes (e.g., clicking Get started while already on /auth).
   useEffect(() => {
     setMode(initialMode);
   }, [initialMode]);
+
+  useEffect(() => {
+    setRole(initialRole);
+  }, [initialRole]);
 
   // Already signed in → send them to the dashboard.
   if (!loading && session) {
