@@ -120,6 +120,52 @@ const RADAR_AREAS = [
 ];
 
 /* ------------------------------------------------------------------ *
+ *  Student (player) mock data — mirrors the StretchGuard screenshot
+ *  structure, but the vocabulary and shape match our own WarmUp site
+ *  (FIFA 11+ / Nordic warm-up — stretches rather than "routines").
+ * ------------------------------------------------------------------ */
+
+const STUDENT_STRETCHES = [
+  { name: 'Standing reach',       hold: 'Hold 20s',         status: 'done' },
+  { name: 'Hamstring reach',      hold: 'Hold 30s',         status: 'done' },
+  { name: 'Butterfly stretch',    hold: 'Hold 30s',         status: 'next' },
+  { name: 'Calf stretch',         hold: 'Hold 25s · each leg', status: 'todo' },
+  { name: 'Walking lunge',        hold: '8 reps',           status: 'todo' },
+  { name: 'ACL knee control squat', hold: '10 reps',        status: 'todo' },
+];
+
+const STUDENT_STREAK = [
+  { letter: 'M', done: true },
+  { letter: 'T', done: true },
+  { letter: 'W', done: true },
+  { letter: 'T', done: true },
+  { letter: 'F', done: true },
+  { letter: 'S', today: true },
+  { letter: 'S' },
+];
+
+const STUDENT_TREND = [
+  { label: 'Sun', value: 64 },
+  { label: 'Mon', value: 68 },
+  { label: 'Tue', value: 66 },
+  { label: 'Wed', value: 73 },
+  { label: 'Thu', value: 72 },
+  { label: 'Fri', value: 75 },
+  { label: 'Sat', value: 78 },
+];
+
+const STUDENT_LAST_SESSION = [
+  { name: 'Standing reach',   pct: 92, tier: 'strong' },
+  { name: 'Hamstring reach',  pct: 84, tier: 'watch'  },
+  { name: 'Butterfly stretch', pct: 88, tier: 'strong' },
+  { name: 'Calf stretch',     pct: 80, tier: 'watch'  },
+  { name: 'Walking lunge',    pct: 66, tier: 'watch',
+    note: 'Front knee stopped shallow — aim deeper, torso tall.' },
+  { name: 'ACL knee control squat', pct: 58, tier: 'low',
+    note: 'Knee caved inward — push it out over your toes.' },
+];
+
+/* ------------------------------------------------------------------ *
  *  Small shared bits
  * ------------------------------------------------------------------ */
 
@@ -483,6 +529,58 @@ function RadarChart({ data }) {
   );
 }
 
+function ProgressRing({ pct, centerLabel, centerSub }) {
+  const size = 120;
+  const stroke = 10;
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const offset = c - (Math.max(0, Math.min(100, pct)) / 100) * c;
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} className="h-28 w-28">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth={stroke}
+        className="stroke-stone-200 dark:stroke-stone-800"
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        strokeWidth={stroke}
+        stroke="#e85d4a"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`}
+      />
+      <text
+        x={size / 2}
+        y={size / 2 - 2}
+        textAnchor="middle"
+        dominantBaseline="central"
+        className="fill-stone-900 dark:fill-stone-50 font-serif text-2xl font-semibold"
+      >
+        {centerLabel}
+      </text>
+      {centerSub && (
+        <text
+          x={size / 2}
+          y={size / 2 + 20}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="fill-stone-500 dark:fill-stone-400 text-[9px] font-semibold tracking-[0.2em] uppercase"
+        >
+          {centerSub}
+        </text>
+      )}
+    </svg>
+  );
+}
+
 /* ------------------------------------------------------------------ *
  *  Squad row + filter
  * ------------------------------------------------------------------ */
@@ -525,7 +623,7 @@ function SquadRow({ player }) {
  *  Page
  * ------------------------------------------------------------------ */
 
-function DashboardPageBody() {
+function CoachDashboardBody() {
   const { user, profile, signOut } = useAuth();
   const navigate = useNavigate();
 
@@ -851,10 +949,332 @@ function DashboardPageBody() {
   );
 }
 
+/* ================================================================== *
+ *  Student (player) dashboard — same WarmUp design system, laid out
+ *  after the StretchGuard reference the user shared.
+ * ================================================================== */
+
+function StudentDashboardBody() {
+  const { user, profile, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/', { replace: true });
+  };
+
+  const fullName = profile?.full_name || 'Jordan Lee';
+  const firstName = fullName.split(/\s+/)[0];
+  const initials = fullName
+    .split(/\s+/)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase();
+
+  const greeting = (() => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  })();
+
+  const done = STUDENT_STRETCHES.filter((s) => s.status === 'done').length;
+  const total = STUDENT_STRETCHES.length;
+  const pct = Math.round((done / total) * 100);
+
+  const monthlyBest = STUDENT_TREND[STUDENT_TREND.length - 1].value + 16; // playful mock
+  const sessionsThisMonth = 14;
+  const totalReps = 320;
+
+  const tierBar = (t) =>
+    t === 'strong' ? 'bg-emerald-500' : t === 'watch' ? 'bg-amber-500' : 'bg-rose-500';
+  const tierText = (t) =>
+    t === 'strong' ? 'text-emerald-500' : t === 'watch' ? 'text-amber-500' : 'text-rose-500';
+
+  return (
+    <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 transition-colors">
+      {/* -------------------------------------------------------- */}
+      {/*  Header                                                 */}
+      {/* -------------------------------------------------------- */}
+      <header className="sticky top-0 z-40 border-b border-stone-200 dark:border-stone-800 bg-stone-100/90 dark:bg-stone-950/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4 px-6 py-4">
+          <div className="flex items-center gap-4">
+            <BrandMark />
+            <Badge tone="accent">Player</Badge>
+            <div className="hidden md:block text-sm text-stone-500 dark:text-stone-400 pl-4 border-l border-stone-200 dark:border-stone-800">
+              Varsity Soccer · Pre-match warm-up
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            <ThemeToggle />
+            <div className="flex items-center gap-2 rounded-full border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 pl-1 pr-3 py-1">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-accent to-rose-500 text-white text-xs font-semibold">
+                {initials}
+              </div>
+              <div className="hidden sm:block leading-tight">
+                <p className="text-xs font-semibold text-stone-900 dark:text-stone-100">{fullName}</p>
+                <p className="text-[10px] text-stone-500 dark:text-stone-400">Forward · Varsity</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="ml-2 text-[10px] uppercase tracking-wider text-stone-500 hover:text-accent"
+                title="Sign out"
+              >
+                Out
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1400px] px-6 py-8 space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* ========== LEFT COLUMN ========== */}
+          <div className="lg:col-span-7 space-y-6">
+            {/* Greeting + progress */}
+            <Card className="p-6 sm:p-8">
+              <p className="text-xs uppercase tracking-[0.2em] text-stone-500 dark:text-stone-400">
+                {new Date().toLocaleDateString(undefined, { weekday: 'long' })} · pre-match warm-up
+              </p>
+              <h1 className="mt-3 font-serif text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-50">
+                {greeting}, <span className="italic">{firstName}</span>
+              </h1>
+
+              <div className="mt-6 flex flex-col sm:flex-row sm:items-center gap-6">
+                <ProgressRing pct={pct} centerLabel={pct} centerSub="Today" />
+                <div className="flex-1">
+                  <p className="font-serif text-xl font-semibold text-stone-900 dark:text-stone-50">
+                    {done} of {total} stretches done
+                  </p>
+                  <p className="mt-1 text-sm text-stone-600 dark:text-stone-300 max-w-md">
+                    Finish your warm-up before kickoff to keep your streak alive.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="mt-6 btn-accent w-full sm:w-auto"
+              >
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-4 w-4">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+                Continue warm-up
+              </button>
+            </Card>
+
+            {/* Today's warm-up checklist */}
+            <Card className="p-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-stone-900 dark:text-stone-50">
+                  <IconCheck /> Today&apos;s warm-up
+                </h2>
+                <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+                  {done} / {total}
+                </span>
+              </div>
+
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
+                <div className="h-full bg-accent" style={{ width: `${pct}%` }} />
+              </div>
+
+              <ul className="mt-4 divide-y divide-stone-200 dark:divide-stone-800">
+                {STUDENT_STRETCHES.map((s) => {
+                  const isDone = s.status === 'done';
+                  const isNext = s.status === 'next';
+                  return (
+                    <li key={s.name} className="flex items-center gap-3 py-3">
+                      <div
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border ${
+                          isDone
+                            ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500'
+                            : isNext
+                              ? 'border-accent bg-accent/15 text-accent'
+                              : 'border-stone-300 dark:border-stone-700 text-stone-400 dark:text-stone-500'
+                        }`}
+                      >
+                        {isDone ? (
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="h-3.5 w-3.5">
+                            <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        ) : isNext ? (
+                          <svg viewBox="0 0 24 24" fill="currentColor" className="h-3 w-3">
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                        ) : null}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className={`text-sm font-semibold ${isDone ? 'text-stone-500 dark:text-stone-400 line-through' : 'text-stone-900 dark:text-stone-100'}`}>
+                          {s.name}
+                        </p>
+                        <p className="text-xs text-stone-500 dark:text-stone-400">{s.hold}</p>
+                      </div>
+                      <Badge tone={isDone ? 'up' : isNext ? 'accent' : 'neutral'}>
+                        {isDone ? 'Done' : isNext ? 'Up next' : 'To do'}
+                      </Badge>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Card>
+
+            {/* Last session breakdown */}
+            <Card className="p-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-stone-900 dark:text-stone-50">
+                  <IconTrend /> Last session — how your form looked
+                </h2>
+                <span className="text-xs text-stone-500 dark:text-stone-400">Thu · 78% overall</span>
+              </div>
+
+              <div className="mt-4 space-y-4">
+                {STUDENT_LAST_SESSION.map((s) => (
+                  <div key={s.name}>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium text-stone-800 dark:text-stone-100">{s.name}</span>
+                      <span className={`font-semibold tabular-nums ${tierText(s.tier)}`}>{s.pct}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-stone-800">
+                      <div className={`h-full ${tierBar(s.tier)}`} style={{ width: `${s.pct}%` }} />
+                    </div>
+                    {s.note && (
+                      <p className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                        <IconWarn />
+                        <span>{s.note}</span>
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+          </div>
+
+          {/* ========== RIGHT COLUMN ========== */}
+          <div className="lg:col-span-5 space-y-6">
+            {/* Streak */}
+            <Card className="p-5 sm:p-6">
+              <div className="flex items-start gap-4">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
+                  <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                    <path d="M13 2s2 3 2 6-2 4-2 6 3 2 3 6a6 6 0 01-12 0c0-4 4-4 4-8 0-3-2-5-2-5s4 1 7 5z" />
+                  </svg>
+                </div>
+                <div>
+                  <p className="font-serif text-2xl font-semibold text-stone-900 dark:text-stone-50">
+                    5 <span className="text-base font-sans font-medium text-stone-500 dark:text-stone-400">days</span>
+                  </p>
+                  <p className="text-xs text-stone-500 dark:text-stone-400">warm-up streak</p>
+                </div>
+              </div>
+              <div className="mt-5 grid grid-cols-7 gap-2">
+                {STUDENT_STREAK.map((d, i) => (
+                  <div key={i} className="flex flex-col items-center gap-1.5">
+                    <div
+                      className={`flex h-9 w-9 items-center justify-center rounded-lg text-xs font-semibold ${
+                        d.done
+                          ? 'bg-emerald-500/20 text-emerald-500 border border-emerald-500/40'
+                          : d.today
+                            ? 'border border-accent text-accent'
+                            : 'border border-stone-200 dark:border-stone-800 text-stone-400 dark:text-stone-600'
+                      }`}
+                    >
+                      {d.done ? (
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" className="h-3.5 w-3.5">
+                          <path d="M20 6L9 17l-5-5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      ) : null}
+                    </div>
+                    <span className="text-[10px] uppercase tracking-wider text-stone-500 dark:text-stone-400">
+                      {d.letter}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Form trend */}
+            <Card className="p-5 sm:p-6">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-stone-900 dark:text-stone-50">
+                  <IconTrend /> Your form trend
+                </h2>
+                <span className="text-xs text-stone-500 dark:text-stone-400">last 7 sessions</span>
+              </div>
+              <div className="mt-2">
+                <LineChart data={STUDENT_TREND} />
+              </div>
+            </Card>
+
+            {/* Work on this */}
+            <Card className="p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-stone-900 dark:text-stone-50">
+                <IconTarget /> Work on this
+              </h2>
+              <div className="mt-3 flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/5 p-4">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-500">
+                  <IconBell />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">Knee control</p>
+                  <p className="mt-1 text-sm text-stone-600 dark:text-stone-300">
+                    Your knee drifts inward on lunges and the ACL squat. Cue: push your knee out, over your toes.
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            {/* This month */}
+            <Card className="p-5 sm:p-6">
+              <h2 className="flex items-center gap-2 font-serif text-lg font-semibold text-stone-900 dark:text-stone-50">
+                <IconChartBar /> This month
+              </h2>
+              <div className="mt-4 grid grid-cols-3 gap-3">
+                {[
+                  { value: monthlyBest, label: 'best form' },
+                  { value: sessionsThisMonth, label: 'sessions' },
+                  { value: totalReps, label: 'total reps' },
+                ].map((m) => (
+                  <div key={m.label} className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 p-3 text-center">
+                    <p className="font-serif text-2xl font-semibold text-emerald-500">{m.value}</p>
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">{m.label}</p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Badge tone="up">★ 5-day streak</Badge>
+                <Badge tone="up">✓ Perfect week</Badge>
+                <Badge tone="accent">☆ Form 90+</Badge>
+              </div>
+            </Card>
+          </div>
+        </div>
+
+        <p className="text-xs text-stone-500 dark:text-stone-400 text-center">
+          Signed in as {profile?.email || user?.email} · Player dashboard preview — live data wiring lands in a later phase.
+        </p>
+      </main>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ *  Router — picks coach vs. student based on the signed-in profile.
+ * ------------------------------------------------------------------ */
+
+function DashboardRouter() {
+  const { profile } = useAuth();
+  if (profile?.role === 'student_player') {
+    return <StudentDashboardBody />;
+  }
+  return <CoachDashboardBody />;
+}
+
 export default function DashboardPage() {
   return (
     <DashboardErrorBoundary>
-      <DashboardPageBody />
+      <DashboardRouter />
     </DashboardErrorBoundary>
   );
 }
