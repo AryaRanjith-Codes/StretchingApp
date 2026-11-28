@@ -2,6 +2,7 @@ import { Component, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import { useCoachDashboardData } from '../hooks/useCoachDashboardData.js';
 
 // Small inline error boundary: any render-time throw inside the dashboard body
 // shows the actual error on-screen instead of leaving the page blank. Useful
@@ -43,72 +44,11 @@ class DashboardErrorBoundary extends Component {
 /* ------------------------------------------------------------------ *
  * WarmUp — Coach dashboard
  *
- * Structural inspiration: the StretchGuard mock the user provided.
- * Visual language: our existing WarmUp site — stone palette, warm
- * coral accent, Playfair serif headings — adapted for a dense,
- * data-first screen. Supports both light and dark themes via
- * the site-wide ThemeContext.
- *
- * All data here is deliberately in-file mock data. Wiring the real
- * Supabase queries is scheduled for a later phase; the shape mirrors
- * what those queries will return so swapping is mechanical.
+ * The coach view consumes live Supabase data via useCoachDashboardData.
+ * RADAR_AREAS below stays as a one-array fallback that the radar chart
+ * falls back to only if no exercise has any form scores recorded yet,
+ * so the shape never collapses into nothing on a brand-new team.
  * ------------------------------------------------------------------ */
-
-const FORM_ACCURACY_SERIES = [
-  { label: 'Standing', value: 82 },
-  { label: 'Hamstring', value: 78 },
-  { label: 'Butterfly', value: 74 },
-  { label: 'Calf', value: 77 },
-  { label: 'Lunge', value: 71 },
-  { label: 'ACL', value: 68 },
-];
-
-const COMPLETION_SERIES = [
-  { label: 'Standing', value: 100, tier: 'strong' },
-  { label: 'Hamstring', value: 100, tier: 'strong' },
-  { label: 'Butterfly', value: 92, tier: 'strong' },
-  { label: 'Calf', value: 75, tier: 'watch' },
-  { label: 'Lunge', value: 63, tier: 'watch' },
-  { label: 'ACL', value: 50, tier: 'low' },
-];
-
-const SQUAD = [
-  { initials: 'MR', number: 10, name: 'Marcus Reyes', role: 'Forward', completed: 6, total: 6, pct: 94, tier: 'strong' },
-  { initials: 'NK', number: 22, name: 'Noah Kim', role: 'Goalkeeper', completed: 6, total: 6, pct: 90, tier: 'strong' },
-  { initials: 'DS', number: 7, name: 'Diego Santos', role: 'Midfielder', completed: 6, total: 6, pct: 88, tier: 'strong' },
-  { initials: 'LW', number: 5, name: 'Liam Walsh', role: 'Defender', completed: 6, total: 6, pct: 82, tier: 'strong' },
-  { initials: 'AS', number: 14, name: 'Andre Silva', role: 'Midfielder', completed: 5, total: 6, pct: 73, tier: 'watch' },
-  { initials: 'AW', number: 4, name: 'Aiden Walker', role: 'Defender', completed: 5, total: 6, pct: 61, tier: 'low' },
-  { initials: 'TB', number: 9, name: 'Tyler Brooks', role: 'Forward', completed: 4, total: 6, pct: 58, tier: 'low' },
-  { initials: 'JL', number: 11, name: 'Jordan Lee', role: 'Winger', completed: 4, total: 6, pct: 55, tier: 'low' },
-];
-
-const ALERTS = [
-  {
-    name: 'Tyler Brooks',
-    severity: 'HIGH',
-    deviation: '18° off',
-    title: 'Knee caving inward (valgus) — ACL Knee Control Squat',
-    detail:
-      'Right knee tracks 18° medial of the ankle, a classic ACL-risk pattern. The reference keeps the knee stacked over the toes.',
-  },
-  {
-    name: 'Jordan Lee',
-    severity: 'HIGH',
-    deviation: '22° off',
-    title: 'Rounded lower back — Hamstring Reach',
-    detail:
-      'Spine flexes instead of hinging at the hips, so the hamstring never loads. Cue a flat back and a hinge from the hips.',
-  },
-  {
-    name: 'Aiden Walker',
-    severity: 'MED',
-    deviation: '12° off',
-    title: 'Shallow depth — Walking Lunge',
-    detail:
-      'Front knee stops at 120°, target is 90°. Encourage a deeper step and a vertical shin.',
-  },
-];
 
 const RADAR_AREAS = [
   { label: 'Knee', value: 0.78 },
@@ -632,8 +572,10 @@ function CoachDashboardBody() {
   const [holdTarget, setHoldTarget] = useState(30);
   const [alertSensitivity, setAlertSensitivity] = useState(6);
 
-  const coachName = profile?.full_name || 'Coach Rivera';
-  const coachTitle = profile?.role === 'coach' ? 'Head Coach' : 'Head Coach';
+  const dash = useCoachDashboardData({ profile });
+
+  const coachName = profile?.full_name || 'Coach';
+  const coachTitle = 'Head Coach';
   const initials = coachName
     .split(/\s+/)
     .map((p) => p[0])
@@ -642,15 +584,73 @@ function CoachDashboardBody() {
     .toUpperCase();
 
   const filteredSquad = useMemo(() => {
-    if (squadFilter === 'attention') return SQUAD.filter((p) => p.tier !== 'strong');
-    if (squadFilter === 'completed') return SQUAD.filter((p) => p.completed === p.total);
-    return SQUAD;
-  }, [squadFilter]);
+    if (squadFilter === 'attention') return dash.squad.filter((p) => p.tier !== 'strong');
+    if (squadFilter === 'completed') return dash.squad.filter((p) => p.completed === p.total && p.total > 0);
+    return dash.squad;
+  }, [squadFilter, dash.squad]);
+
+  // Radar: derive muscle-area coverage from the exercise catalog + real form
+  // scores. Falls back to the RADAR_AREAS placeholder shape when there's no
+  // live data yet so the chart doesn't collapse.
+  const radarAreas = useMemo(() => {
+    const groups = {};
+    for (const ex of dash.exercises) {
+      const rows = dash.completions.filter((c) => c.exercise_id === ex.id && c.form_score != null);
+      if (!rows.length) continue;
+      const avg = rows.reduce((s, c) => s + c.form_score, 0) / rows.length;
+      const area = ex.muscle_area || 'other';
+      if (!groups[area]) groups[area] = [];
+      groups[area].push(avg);
+    }
+    const labelFor = {
+      knee: 'Knee', hamstring: 'Hamstring', groin: 'Groin',
+      calf: 'Calf', hip_flexor: 'Hip Flexor', quad: 'Quad',
+    };
+    const out = Object.entries(groups).map(([area, vals]) => ({
+      label: labelFor[area] || area,
+      value: vals.reduce((s, v) => s + v, 0) / vals.length / 100,
+    }));
+    return out.length ? out : RADAR_AREAS;
+  }, [dash.exercises, dash.completions]);
 
   const handleSignOut = async () => {
     await signOut();
     navigate('/', { replace: true });
   };
+
+  // ---- Empty states ------------------------------------------------
+  if (dash.needsTeamCode) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 p-6">
+        <div className="max-w-md w-full rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900/60 p-6 text-center">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-accent/15 text-accent">
+            <IconUsers />
+          </div>
+          <h1 className="mt-4 font-serif text-xl font-semibold">No team assigned yet</h1>
+          <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">
+            Your coach account has no team_code set, so the dashboard has nothing to show. Add one in your Supabase
+            <code className="mx-1 rounded bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-[11px]">public.profiles</code>
+            row (or re-sign-up and fill the Team code field), then reload.
+          </p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="mt-5 inline-flex items-center rounded-full bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (dash.loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-stone-100 dark:bg-stone-950 text-stone-500 dark:text-stone-400">
+        <p className="text-sm">Loading dashboard…</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 transition-colors">
@@ -663,18 +663,23 @@ function CoachDashboardBody() {
             <BrandMark />
             <Badge tone="accent">Coach</Badge>
             <div className="hidden md:block text-sm text-stone-500 dark:text-stone-400 pl-4 border-l border-stone-200 dark:border-stone-800">
-              Varsity Soccer · Pre-match warm-up · Today 3:45 PM
+              {dash.team?.name || profile?.team_code || 'Team'}
+              {dash.session?.title ? ` · ${dash.session.title}` : ''}
+              {dash.session?.scheduled_at
+                ? ` · ${new Date(dash.session.scheduled_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+                : ''}
             </div>
           </div>
           <div className="flex items-center gap-4">
-            <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-500">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-60"></span>
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500"></span>
+            {dash.session?.status === 'live' && (
+              <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-500">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-60"></span>
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500"></span>
+                </span>
+                Session live
               </span>
-              Session live
-            </span>
-            <span className="hidden sm:block text-sm font-medium text-stone-500 dark:text-stone-400 tabular-nums">13:25</span>
+            )}
             <ThemeToggle />
             <div className="flex items-center gap-2 rounded-full border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 pl-1 pr-3 py-1">
               <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-emerald-500 to-teal-500 text-white text-xs font-semibold">
@@ -701,13 +706,40 @@ function CoachDashboardBody() {
       {/*  Body                                                   */}
       {/* -------------------------------------------------------- */}
       <main className="mx-auto max-w-[1600px] px-6 py-8 space-y-8">
-        {/* Top stat strip */}
+        {/* Top stat strip — live from dash.summary */}
         <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
-          <StatCard icon={<IconTrend />} value="74%" label="Avg form accuracy" caption="across active squad" trend="+6%" />
-          <StatCard icon={<IconUsers />} value="8" label="Players active" caption="warming up now" />
-          <StatCard icon={<IconCheck />} value="42" suffix="/48" label="Warm-ups completed" caption="88% of planned reps" />
-          <StatCard icon={<IconBell />} value="3" label="Flagged for form" caption="below 70% threshold" tone="alert" />
-          <StatCard icon={<IconShield />} value="75%" label="Injury-risk coverage" caption="knee · ACL · hamstring" trend="+9%" />
+          <StatCard
+            icon={<IconTrend />}
+            value={`${dash.summary.avgForm}%`}
+            label="Avg form accuracy"
+            caption="across active squad"
+          />
+          <StatCard
+            icon={<IconUsers />}
+            value={dash.summary.rosterSize}
+            label="Players on roster"
+            caption={dash.session ? 'in current session' : 'no session running'}
+          />
+          <StatCard
+            icon={<IconCheck />}
+            value={dash.completions.filter((c) => c.completed).length}
+            suffix={`/${dash.completions.length || 0}`}
+            label="Warm-ups completed"
+            caption={`${dash.summary.completedPlayers} players finished`}
+          />
+          <StatCard
+            icon={<IconBell />}
+            value={dash.summary.alertCount}
+            label="Flagged for form"
+            caption={`below ${threshold}% threshold`}
+            tone="alert"
+          />
+          <StatCard
+            icon={<IconShield />}
+            value={radarAreas.length ? `${Math.round(radarAreas.reduce((s, r) => s + r.value, 0) / radarAreas.length * 100)}%` : '—'}
+            label="Injury-risk coverage"
+            caption="knee · ACL · hamstring"
+          />
         </section>
 
         {/* Main workspace: Live session + Squad */}
@@ -809,7 +841,13 @@ function CoachDashboardBody() {
                   <IconTrend /> Team form accuracy by warm-up
                 </h3>
                 <div className="mt-3">
-                  <LineChart data={FORM_ACCURACY_SERIES} />
+                  {dash.formAccuracySeries.length ? (
+                    <LineChart data={dash.formAccuracySeries} />
+                  ) : (
+                    <p className="text-xs text-stone-500 dark:text-stone-400 py-8 text-center">
+                      No form scores recorded yet.
+                    </p>
+                  )}
                 </div>
               </Card>
               <Card className="p-5">
@@ -817,7 +855,13 @@ function CoachDashboardBody() {
                   <IconChartBar /> Completion rate by warm-up
                 </h3>
                 <div className="mt-3">
-                  <BarChart data={COMPLETION_SERIES} />
+                  {dash.completionSeries.length ? (
+                    <BarChart data={dash.completionSeries} />
+                  ) : (
+                    <p className="text-xs text-stone-500 dark:text-stone-400 py-8 text-center">
+                      No completions recorded yet.
+                    </p>
+                  )}
                 </div>
               </Card>
             </div>
@@ -831,7 +875,7 @@ function CoachDashboardBody() {
                 <Badge tone="up">▲ +9% vs last</Badge>
               </div>
               <div className="mt-4">
-                <RadarChart data={RADAR_AREAS} />
+                <RadarChart data={radarAreas} />
               </div>
             </Card>
           </div>
@@ -841,7 +885,7 @@ function CoachDashboardBody() {
             <Card className="p-5">
               <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-stone-800 dark:text-stone-100">
-                  <IconUsers /> Squad <span className="text-stone-400">{SQUAD.length}</span>
+                  <IconUsers /> Squad <span className="text-stone-400">{dash.squad.length}</span>
                 </h3>
               </div>
               <div className="mt-3 inline-flex rounded-full border border-stone-200 dark:border-stone-800 bg-stone-100 dark:bg-stone-900 p-1 text-xs">
@@ -865,9 +909,15 @@ function CoachDashboardBody() {
                 ))}
               </div>
               <div className="mt-3 max-h-[480px] overflow-y-auto pr-1 space-y-1">
-                {filteredSquad.map((p) => (
-                  <SquadRow key={p.name} player={p} />
-                ))}
+                {filteredSquad.length === 0 ? (
+                  <p className="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">
+                    {dash.squad.length === 0
+                      ? `No players have joined team “${profile?.team_code}” yet. Share your team code with your players at sign-up.`
+                      : 'No players match this filter.'}
+                  </p>
+                ) : (
+                  filteredSquad.map((p) => <SquadRow key={p.id} player={p} />)
+                )}
               </div>
             </Card>
 
@@ -876,11 +926,16 @@ function CoachDashboardBody() {
                 <h3 className="flex items-center gap-2 text-sm font-semibold text-rose-500">
                   <IconBell /> Form alerts
                 </h3>
-                <Badge tone="down">{ALERTS.length} new</Badge>
+                <Badge tone="down">{dash.alerts.length} new</Badge>
               </div>
               <div className="mt-3 space-y-3">
-                {ALERTS.map((a) => (
-                  <div key={a.name} className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 p-4">
+                {dash.alerts.length === 0 && (
+                  <p className="text-xs text-stone-500 dark:text-stone-400 py-6 text-center">
+                    No form alerts right now.
+                  </p>
+                )}
+                {dash.alerts.map((a) => (
+                  <div key={a.id} className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 p-4">
                     <div className="flex items-center justify-between">
                       <p className="text-sm font-semibold">{a.name}</p>
                       <Badge tone={a.severity === 'HIGH' ? 'high' : 'med'}>
@@ -942,7 +997,7 @@ function CoachDashboardBody() {
         </section>
 
         <p className="text-xs text-stone-500 dark:text-stone-400 text-center">
-          Signed in as {profile?.email || user?.email} · Coach dashboard preview — data wiring lands in a later phase.
+          Signed in as {profile?.email || user?.email} · Team <span className="font-semibold">{profile?.team_code}</span> · Live data from Supabase · {dash.error ? `error: ${dash.error.message}` : 'realtime connected'}
         </p>
       </main>
     </div>
@@ -1260,15 +1315,77 @@ function StudentDashboardBody() {
 }
 
 /* ------------------------------------------------------------------ *
+ *  Unauthorized state — shown when a signed-in user has no profile row
+ *  or an unrecognized role. Previously these users silently landed on
+ *  the coach dashboard; now they are blocked and asked to sign out.
+ * ------------------------------------------------------------------ */
+
+function UnauthorizedAccess({ title, message }) {
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth', { replace: true });
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-stone-100 dark:bg-stone-950 text-stone-900 dark:text-stone-100 p-6 transition-colors">
+      <div className="max-w-md w-full rounded-2xl border border-rose-500/40 bg-rose-500/10 p-6 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-500/20 text-rose-500">
+          <IconShield />
+        </div>
+        <h1 className="mt-4 font-serif text-xl font-semibold text-rose-500">{title}</h1>
+        <p className="mt-2 text-sm text-stone-600 dark:text-stone-300">{message}</p>
+        {user?.email && (
+          <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
+            Signed in as {user.email}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={handleSignOut}
+          className="mt-5 inline-flex items-center rounded-full bg-accent px-4 py-2 text-xs font-semibold text-white hover:bg-accent-hover"
+        >
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ *
  *  Router — picks coach vs. student based on the signed-in profile.
+ *  Any other state (no profile loaded, unrecognized role) is blocked
+ *  explicitly rather than defaulting to the coach view.
  * ------------------------------------------------------------------ */
 
 function DashboardRouter() {
   const { profile } = useAuth();
-  if (profile?.role === 'student_player') {
+
+  if (!profile) {
+    return (
+      <UnauthorizedAccess
+        title="Profile not found"
+        message="Your account is signed in, but we couldn't find a matching profile. Please contact your coach or administrator to finish setting up your account."
+      />
+    );
+  }
+
+  if (profile.role === 'student_player') {
     return <StudentDashboardBody />;
   }
-  return <CoachDashboardBody />;
+
+  if (profile.role === 'coach') {
+    return <CoachDashboardBody />;
+  }
+
+  return (
+    <UnauthorizedAccess
+      title="Access denied"
+      message={`Your account role (“${profile.role || 'unknown'}”) isn't permitted on this dashboard. Please contact your administrator.`}
+    />
+  );
 }
 
 export default function DashboardPage() {

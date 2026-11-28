@@ -77,6 +77,7 @@ export default function SignUpForm({ role, setRole }) {
     };
     if (isCoach) {
       errs.organization = validateOptionalText(organization, { max: 120 });
+      errs.teamCode = validateTeamCode(teamCode);
     } else {
       errs.teamCode = validateTeamCode(teamCode);
       errs.gradeLevel = validateOptionalText(gradeLevel, { max: 40 });
@@ -112,7 +113,10 @@ export default function SignUpForm({ role, setRole }) {
     if (anyError(errs)) return;
 
     const extras = isCoach
-      ? { organization: organization.trim() || undefined }
+      ? {
+          organization: organization.trim() || undefined,
+          team_code: teamCode.trim() || undefined,
+        }
       : {
           team_code: teamCode.trim() || undefined,
           grade_level: gradeLevel.trim() || undefined,
@@ -217,17 +221,30 @@ export default function SignUpForm({ role, setRole }) {
         />
 
         {isCoach ? (
-          <FloatingInput
-            label="Organization (school / club)"
-            value={organization}
-            onChange={(e) => setOrganization(e.target.value)}
-            onBlur={handleBlur('organization')}
-            autoComplete="organization"
-            accentFrom={accentFrom}
-            accentTo={accentTo}
-            icon={<TagIcon />}
-            error={shownError('organization')}
-          />
+          <>
+            <FloatingInput
+              label="Organization (school / club)"
+              value={organization}
+              onChange={(e) => setOrganization(e.target.value)}
+              onBlur={handleBlur('organization')}
+              autoComplete="organization"
+              accentFrom={accentFrom}
+              accentTo={accentTo}
+              icon={<TagIcon />}
+              error={shownError('organization')}
+            />
+            <FloatingInput
+              label="Team code (share this with your players)"
+              value={teamCode}
+              onChange={(e) => setTeamCode(e.target.value)}
+              onBlur={handleBlur('teamCode')}
+              autoComplete="off"
+              accentFrom={accentFrom}
+              accentTo={accentTo}
+              icon={<TagIcon />}
+              error={shownError('teamCode')}
+            />
+          </>
         ) : (
           <>
             <FloatingInput
