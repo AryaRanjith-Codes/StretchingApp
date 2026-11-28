@@ -19,8 +19,20 @@ const LockIcon = () => (
   </svg>
 );
 
+// Maps the UI role toggle values ('student' | 'coach') to the DB profile
+// role values ('student_player' | 'coach'). Keep in sync with handle_new_user.
+const UI_TO_DB_ROLE = {
+  student: 'student_player',
+  coach: 'coach',
+};
+
+const DB_ROLE_LABEL = {
+  student_player: 'Player',
+  coach: 'Coach',
+};
+
 export default function SignInForm({ role, setRole }) {
-  const { signIn } = useAuth();
+  const { signIn, signOut } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -56,13 +68,37 @@ export default function SignInForm({ role, setRole }) {
     if (errs.email || errs.password) return;
 
     setSubmitting(true);
-    const { error } = await signIn({ email: email.trim(), password });
+    const { error, profile } = await signIn({ email: email.trim(), password });
     setSubmitting(false);
 
     if (error) {
       setFormError(error.message || 'Could not sign in. Check your credentials.');
       return;
     }
+
+    // Enforce that the role toggled on this form matches the role stored on
+    // the user's profile. Otherwise someone could toggle "Coach" at sign-in
+    // on a Player account (or vice versa) and quietly land on the wrong
+    // dashboard. The DB role still wins at render-time, but surfacing the
+    // mismatch here is much clearer than a silent re-route.
+    if (!profile) {
+      await signOut();
+      setFormError(
+        "We couldn't load your account profile. Please contact your administrator."
+      );
+      return;
+    }
+
+    const expectedDbRole = UI_TO_DB_ROLE[role];
+    if (profile.role !== expectedDbRole) {
+      const actualLabel = DB_ROLE_LABEL[profile.role] || profile.role || 'another role';
+      await signOut();
+      setFormError(
+        `This account is registered as a ${actualLabel}. Switch the role toggle to ${actualLabel} and try again.`
+      );
+      return;
+    }
+
     navigate('/dashboard', { replace: true });
   };
 

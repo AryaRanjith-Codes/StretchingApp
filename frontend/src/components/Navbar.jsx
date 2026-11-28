@@ -7,7 +7,7 @@ const NAV_ITEMS = [
   { label: 'Product', hasMenu: true },
   { label: 'Programs', hasMenu: true },
   { label: 'Research', hasMenu: true },
-  { label: 'Coaches', hasMenu: false },
+  { label: 'Coaches', hasMenu: false, to: '/coaches' },
   { label: 'Resources', hasMenu: true },
 ];
 
@@ -76,12 +76,18 @@ export default function Navbar() {
         </a>
 
         <nav className="hidden md:flex items-center gap-7">
-          {NAV_ITEMS.map((item) => (
-            <button key={item.label} type="button" className="nav-link">
-              {item.label}
-              {item.hasMenu && <CaretDown />}
-            </button>
-          ))}
+          {NAV_ITEMS.map((item) =>
+            item.to ? (
+              <Link key={item.label} to={item.to} className="nav-link">
+                {item.label}
+              </Link>
+            ) : (
+              <button key={item.label} type="button" className="nav-link">
+                {item.label}
+                {item.hasMenu && <CaretDown />}
+              </button>
+            )
+          )}
         </nav>
 
         <div className="hidden md:flex items-center gap-5">
@@ -141,15 +147,26 @@ export default function Navbar() {
       {mobileOpen && (
         <div className="md:hidden border-t border-stone-200/60 dark:border-stone-800/60 bg-stone-50/95 dark:bg-stone-950/95 backdrop-blur-md">
           <div className="container-page py-4 flex flex-col gap-3">
-            {NAV_ITEMS.map((item) => (
-              <button
-                key={item.label}
-                type="button"
-                className="nav-link justify-start py-1"
-              >
-                {item.label}
-              </button>
-            ))}
+            {NAV_ITEMS.map((item) =>
+              item.to ? (
+                <Link
+                  key={item.label}
+                  to={item.to}
+                  onClick={() => setMobileOpen(false)}
+                  className="nav-link justify-start py-1"
+                >
+                  {item.label}
+                </Link>
+              ) : (
+                <button
+                  key={item.label}
+                  type="button"
+                  className="nav-link justify-start py-1"
+                >
+                  {item.label}
+                </button>
+              )
+            )}
             <div className="h-px bg-stone-200 dark:bg-stone-800 my-2" />
             <a href="#docs" className="nav-link py-1">Docs</a>
             {isAuthed ? (

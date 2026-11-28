@@ -22,7 +22,7 @@ export function AuthProvider({ children }) {
   const loadProfile = useCallback(async (userId) => {
     if (!userId) {
       setProfile(null);
-      return;
+      return null;
     }
     const { data, error } = await supabase
       .from('profiles')
@@ -32,9 +32,10 @@ export function AuthProvider({ children }) {
     if (error) {
       console.error('[auth] failed to load profile', error);
       setProfile(null);
-      return;
+      return null;
     }
     setProfile(data);
+    return data;
   }, []);
 
   useEffect(() => {
@@ -87,10 +88,11 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(async ({ email, password }) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    let profileData = null;
     if (!error) {
-      await loadProfile(data.session?.user?.id);
+      profileData = await loadProfile(data.session?.user?.id);
     }
-    return { data, error };
+    return { data, error, profile: profileData };
   }, [loadProfile]);
 
   const signOut = useCallback(async () => {

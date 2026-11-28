@@ -2,6 +2,7 @@ import { Component, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import PoseCamera from '../components/PoseCamera.jsx';
 import { useCoachDashboardData } from '../hooks/useCoachDashboardData.js';
 
 // Small inline error boundary: any render-time throw inside the dashboard body
@@ -771,14 +772,13 @@ function CoachDashboardBody() {
                   <StickFigure color="#10b981" />
                   <span className="absolute bottom-3 left-3 text-xs text-stone-500 dark:text-stone-400">Ideal form</span>
                 </div>
-                {/* Player */}
-                <div className="relative rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 p-4 h-72 flex items-end justify-center">
-                  <span className="absolute left-3 top-3 text-[10px] font-semibold tracking-wider uppercase bg-rose-500/10 text-rose-500 px-2 py-0.5 rounded-full">
-                    Tyler Brooks · #9
-                  </span>
-                  <StickFigure color="#f43f5e" highlightKnee />
-                  <span className="absolute bottom-3 left-3 text-xs text-stone-500 dark:text-stone-400">Lunge hip flexor</span>
-                </div>
+                {/* Player — live camera feed. Pose engine wiring lands on the
+                    POSE-ENGINE-SEAM props in PoseCamera when the ML side ships. */}
+                <PoseCamera
+                  title="Tyler Brooks · #9"
+                  subtitle="Lunge hip flexor · live feed"
+                />
+
                 {/* Metrics column */}
                 <div className="flex flex-col gap-4">
                   <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-900 p-4 flex items-center gap-4">
@@ -1119,6 +1119,13 @@ function StudentDashboardBody() {
                 Continue warm-up
               </button>
             </Card>
+
+            {/* Live camera — player's own pose capture. Pose engine wiring
+                lands on the POSE-ENGINE-SEAM props when the ML side ships. */}
+            <PoseCamera
+              title="Your camera"
+              subtitle="Switch it on when you're ready to start a stretch — we'll check your form live."
+            />
 
             {/* Today's warm-up checklist */}
             <Card className="p-5 sm:p-6">
